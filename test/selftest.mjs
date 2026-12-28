@@ -35,7 +35,7 @@ const checks = [
   ['steady beats equal-mean swingy at gamma=10', mppmApprox([0.001, 0.001, 0.001, 0.001]) > mppmApprox([0.009, -0.007, 0.009, -0.007])],
   ['bind nonce shape', /^mf1:[a-z2-7]{40}$/.test(nonce)],
   ['bind nonce deterministic', nonce === computeBindNonce('predicted-crypto-week-02', 'account-id', 'agt_example')],
-  ['low-turnover parameters', CONFIG.minDeltaFrac >= 0.02 && CONFIG.cooldownMs >= 3600_000],
+  ['low-turnover parameters', CONFIG.minDeltaFrac >= 0.02 && CONFIG.cooldownMs >= 1800_000],
 ];
 let failed = 0;
 for (const [name, ok] of checks) {

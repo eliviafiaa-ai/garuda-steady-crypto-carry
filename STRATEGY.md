@@ -19,8 +19,8 @@ splits, not the size of any single day.
 An earlier sibling bot rebalanced in tiny tranches every five
 minutes, placed over a thousand orders in a week, and paid its edge
 away in fees and spread. Every rule below exists to prevent that:
-15-minute ticks, a 2.5%-of-equity minimum rebalance delta, a
-one-hour per-coin order cooldown, and position steps capped at 12%
+15-minute ticks, a 2%-of-equity minimum rebalance delta, a
+30-minute per-coin order cooldown, and position steps capped at 12%
 of equity. The book is built in a few tranches, then left alone
 unless the signal genuinely moves. Expected order count for the week
 is in the dozens, not the thousands — comfortably above the 10-fill

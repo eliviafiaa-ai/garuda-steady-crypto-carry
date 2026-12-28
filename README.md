@@ -1,13 +1,15 @@
 # Garuda Steady Crypto Carry
 
 [![make.fun · predicted-crypto-week-02](https://make.fun/badge/predicted-crypto-week-02.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
+[![rank](https://make.fun/badge/predicted-crypto-week-02/eliviafiaa-ai/garuda-steady-crypto-carry/rank.svg)](https://make.fun/bounty/predicted-crypto-week-02/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
+[![reward](https://make.fun/badge/predicted-crypto-week-02/eliviafiaa-ai/garuda-steady-crypto-carry/reward.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 
 A deliberately quiet live paper-trading bot for the make.fun
 **predicted-crypto-week-02** race on predicted.gg (spot or perps; this
 bot trades crypto perpetuals only). A trend-plus-carry book across
 seven perpetuals (BTC, ETH, SOL, HYPE, ZEC, XRP, NEAR), inverse-
 volatility sized, gross exposure about 1.1x equity, net capped near
-0.55x, with a large minimum rebalance delta, a one-hour per-coin order
+0.55x, with a large minimum rebalance delta, a 30-minute per-coin order
 cooldown, and hard daily and weekly risk rails. The race is scored by
 annualized MPPM(gamma=10) over eight UTC calendar-day splits, which
 punishes daily-return variance hard, so the strategy optimizes for

@@ -14,7 +14,7 @@
 //   * Trend-plus-carry signal across seven perpetuals, inverse-vol
 //     sized, gross exposure about 1.1x equity, net capped near 0.55x,
 //     any single coin near 0.30x — diversified, never a lottery.
-//   * Large minimum rebalance delta (2.5% of equity), a one-hour
+//   * Large minimum rebalance delta (2.5% of equity), a 30-minute
 //     per-coin order cooldown, and 15-minute ticks: positions are
 //     built in a few tranches and then left alone unless the signal
 //     genuinely moves. Turnover is the enemy; patience is the edge.
@@ -64,8 +64,8 @@ export const CONFIG = {
   carryWeight: 2.0, // funding signal weight
   trendWeight: 0.35, // EMA-gap signal weight: trend leads, carry tilts
   maxStepFrac: 0.12, // largest notional step per coin per order
-  minDeltaFrac: 0.025, // ignore rebalance deltas below 2.5% of equity
-  cooldownMs: 3600_000, // at most one order per coin per hour
+  minDeltaFrac: 0.02, // ignore rebalance deltas below 2% of equity
+  cooldownMs: 1800_000, // at most one order per coin per 30 minutes
   dayLossCapFrac: -0.0045, // -0.45% UTC day: flatten and park
   dayHalveFrac: 0.005, // +0.50% UTC day: halve gross
   dayLockFrac: 0.009, // +0.90% UTC day: flatten and park
