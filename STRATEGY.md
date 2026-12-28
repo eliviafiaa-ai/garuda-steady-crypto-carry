@@ -31,7 +31,7 @@ gate, far below churn.
 - **Universe**: seven crypto perpetuals — BTC, ETH, SOL, HYPE, ZEC,
   XRP, NEAR (`<BASE>-PERP.HYPERLIQUID`, `asset_class: "crypto"`).
   Perpetuals only; the resting BTC-USD bind order never fills.
-- **Trend core**: an EMA(8)/EMA(21) gap on hourly Hyperliquid closes.
+- **Trend core**: an EMA(8)/EMA(21) gap on hourly Binance futures closes.
   Crypto trends persist over days more often than they reverse
   intraday, and the race window is a week.
 - **Carry tilt**: funding accrues hourly. Long the coins whose

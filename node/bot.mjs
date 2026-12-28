@@ -27,7 +27,7 @@
 //   * Fully flat well before the deadline reading.
 //
 // predicted.gg serves no market quotes, so prices, funding and candles
-// come from Hyperliquid's public API (no key). Orders go to
+// come from Binance's public futures API (no key). Orders go to
 // https://api.predicted.gg (POST /v1/orders, asset_class "crypto",
 // time_in_force "gtc", symbols <BASE>-PERP.HYPERLIQUID — crypto
 // perpetuals only), every race order tagged mf1.<commit8>.<n>. The
@@ -207,36 +207,39 @@ async function apiJson(baseUrl, apiKey, path, init = {}) {
   return JSON.parse(body);
 }
 
-async function hyperliquid(body) {
-  const res = await fetch('https://api.hyperliquid.xyz/info', {
-    method: 'POST',
+async function binance(path) {
+  const res = await fetch(`https://fapi.binance.com${path}`, {
     signal: AbortSignal.timeout(20_000),
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: { accept: 'application/json' },
   });
-  if (!res.ok) throw new Error(`Hyperliquid HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Binance HTTP ${res.status} ${path.split('?')[0]}`);
   return res.json();
 }
 
 async function fetchMarket() {
-  const [meta, ctxs] = await hyperliquid({ type: 'metaAndAssetCtxs' });
-  const ctx = new Map(meta.universe.map((u, i) => [u.name, ctxs[i]]));
-  const now = Date.now();
+  // One premiumIndex call carries mark price + last funding rate for
+  // every symbol; hourly closes come from one klines call per coin,
+  // spaced out to stay far below public rate limits. Binance funding
+  // is per 8 hours; normalize to per hour to match the carry signal.
+  const premium = await binance('/fapi/v1/premiumIndex');
+  const bySymbol = new Map(premium.map((p) => [p.symbol, p]));
   const market = {};
   for (const coin of COINS) {
-    const c = ctx.get(coin);
-    if (!c) continue;
+    const p = bySymbol.get(`${coin}USDT`);
+    if (!p) continue;
     let closes = [];
     try {
-      const candles = await hyperliquid({
-        type: 'candleSnapshot',
-        req: { coin, interval: '1h', startTime: now - 72 * 3600_000, endTime: now },
-      });
-      closes = candles.map((x) => Number(x.c)).filter((x) => x > 0);
+      const klines = await binance(`/fapi/v1/klines?symbol=${coin}USDT&interval=1h&limit=72`);
+      closes = klines.map((k) => Number(k[4])).filter((x) => x > 0);
     } catch {
       closes = [];
     }
-    market[coin] = { price: Number(c.markPx), funding: Number(c.funding) || 0, closes };
+    market[coin] = {
+      price: Number(p.markPrice),
+      funding: (Number(p.lastFundingRate) || 0) / 8,
+      closes,
+    };
+    await new Promise((r) => setTimeout(r, 250));
   }
   return market;
 }
