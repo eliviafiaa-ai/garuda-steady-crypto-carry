@@ -27,7 +27,7 @@
 //   * Fully flat well before the deadline reading.
 //
 // predicted.gg serves no market quotes, so prices, funding and candles
-// come from Binance's public futures API (no key). Orders go to
+// come from OKX's public swap API (no key). Orders go to
 // https://api.predicted.gg (POST /v1/orders, asset_class "crypto",
 // time_in_force "gtc", symbols <BASE>-PERP.HYPERLIQUID — crypto
 // perpetuals only), every race order tagged mf1.<commit8>.<n>. The
@@ -207,39 +207,46 @@ async function apiJson(baseUrl, apiKey, path, init = {}) {
   return JSON.parse(body);
 }
 
-async function binance(path) {
-  const res = await fetch(`https://fapi.binance.com${path}`, {
+async function okx(path) {
+  const res = await fetch(`https://www.okx.com${path}`, {
     signal: AbortSignal.timeout(20_000),
     headers: { accept: 'application/json' },
   });
-  if (!res.ok) throw new Error(`Binance HTTP ${res.status} ${path.split('?')[0]}`);
-  return res.json();
+  if (!res.ok) throw new Error(`OKX HTTP ${res.status} ${path.split('?')[0]}`);
+  const body = await res.json();
+  if (body.code !== '0') throw new Error(`OKX code ${body.code} ${path.split('?')[0]}`);
+  return body.data ?? [];
 }
 
 async function fetchMarket() {
-  // One premiumIndex call carries mark price + last funding rate for
-  // every symbol; hourly closes come from one klines call per coin,
-  // spaced out to stay far below public rate limits. Binance funding
-  // is per 8 hours; normalize to per hour to match the carry signal.
-  const premium = await binance('/fapi/v1/premiumIndex');
-  const bySymbol = new Map(premium.map((p) => [p.symbol, p]));
+  // One tickers call carries last price for every swap; funding rate
+  // and hourly closes come from one call per coin each, spaced out to
+  // stay far below public rate limits. OKX funding is per 8 hours;
+  // normalize to per hour to match the carry signal. Candles arrive
+  // newest first and are reversed into chronological order.
+  const tickers = await okx('/api/v5/market/tickers?instType=SWAP');
+  const byInst = new Map(tickers.map((t) => [t.instId, t]));
   const market = {};
   for (const coin of COINS) {
-    const p = bySymbol.get(`${coin}USDT`);
-    if (!p) continue;
+    const instId = `${coin}-USDT-SWAP`;
+    const t = byInst.get(instId);
+    if (!t) continue;
+    let funding = 0;
     let closes = [];
     try {
-      const klines = await binance(`/fapi/v1/klines?symbol=${coin}USDT&interval=1h&limit=72`);
-      closes = klines.map((k) => Number(k[4])).filter((x) => x > 0);
+      const fr = await okx(`/api/v5/public/funding-rate?instId=${instId}`);
+      funding = (Number(fr[0]?.fundingRate) || 0) / 8;
+    } catch {
+      funding = 0;
+    }
+    try {
+      const candles = await okx(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=72`);
+      closes = candles.map((k) => Number(k[4])).filter((x) => x > 0).reverse();
     } catch {
       closes = [];
     }
-    market[coin] = {
-      price: Number(p.markPrice),
-      funding: (Number(p.lastFundingRate) || 0) / 8,
-      closes,
-    };
-    await new Promise((r) => setTimeout(r, 250));
+    market[coin] = { price: Number(t.last), funding, closes };
+    await new Promise((r) => setTimeout(r, 200));
   }
   return market;
 }
