@@ -8,22 +8,26 @@
 // 365 * (mean excess return - 4.5 * variance), so variance is taxed
 // about nine times harder than in a Sharpe ratio.
 //
-// Design lessons baked in: an earlier sibling bot rebalanced in tiny
-// tranches every five minutes and churned over a thousand orders,
-// paying the spread and fees away. This bot is built to be quiet:
-//   * Trend-plus-carry signal across seven perpetuals, inverse-vol
-//     sized, gross exposure about 1.1x equity, net capped near 0.55x,
-//     any single coin near 0.30x — diversified, never a lottery.
-//   * Large minimum rebalance delta (2.5% of equity), a 30-minute
-//     per-coin order cooldown, and 15-minute ticks: positions are
-//     built in a few tranches and then left alone unless the signal
-//     genuinely moves. Turnover is the enemy; patience is the edge.
-//   * Daily risk rails per UTC split: flatten and park after a -0.45%
-//     day, halve gross after +0.50%, flatten and park after +0.90% or
-//     after giving back half of a +0.45% intraday peak.
+// v2 design (29 Dec, chasing the top-50 cutoff): the dev leaderboard
+// showed the paid line at MPPM 2.40 (+3.0% in the first splits), far
+// above what a quiet 1.1x book can reach, and the leaders run
+// concentrated leveraged trend books with daily banking. So v2:
+//   * Trend signal (EMA gap + 24h return, vol-scaled, small carry
+//     tilt) across all ten listed perpetuals, concentrated into the
+//     top-3 longs plus the single strongest short hedge, gross about
+//     2.6x equity (venue leverage cap is 5x), single coin up to 1.15x.
+//   * TWAP execution slicing: orders are capped near 1.1% of equity
+//     with a 30-second per-coin cooldown and 1-minute ticks. The venue
+//     fee is a flat 4.5 bps of notional and fills walk the book depth,
+//     so slicing a position build into tranches costs no extra fee
+//     and reduces market impact versus one large market order.
+//   * Daily risk rails per UTC split: flatten and park after a -0.85%
+//     day, halve gross after +0.85%, flatten and park after +1.35% or
+//     after giving back 45% of a +0.90% intraday peak. Banking a good
+//     split beats riding it into variance MPPM taxes at gamma=10.
 //   * Week rails: flatten and park for the rest of the race after
-//     +1.6% cumulative (bank a clearly positive MPPM), halve gross
-//     after -1.2% cumulative (keep a recovery path, cut the variance).
+//     +3.2% cumulative (a banked score near the paid line), halve
+//     gross after -2.0% cumulative (keep a recovery path).
 //   * Fully flat well before the deadline reading.
 //
 // predicted.gg serves no market quotes, so prices, funding and candles
@@ -50,30 +54,34 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// The seven perpetuals predicted.gg lists for crypto races.
-export const COINS = ['BTC', 'ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'NEAR'];
+// All ten perpetuals predicted.gg lists for crypto races.
+export const COINS = ['BTC', 'ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'NEAR', 'AAVE', 'DOGE', 'UNI'];
 export const symbolOf = (coin) => `${coin}-PERP.HYPERLIQUID`;
 export const RACE_END = Date.parse('2027-01-04T21:54:00Z');
 export const FLATTEN_AT = Date.parse('2027-01-04T21:15:00Z');
 
-// Risk budget, tuned for MPPM(gamma=10) with low turnover.
+// Risk budget v2: concentrated trend at 2.6x gross with daily banking,
+// tuned to reach the top-50 MPPM line without a variance blow-up.
 export const CONFIG = {
-  targetGrossFrac: 1.1, // sum |weights| across the book
-  maxNetFrac: 0.55, // |sum weights| cap
-  maxSingleFrac: 0.3, // per-coin cap
-  carryWeight: 2.0, // funding signal weight
-  trendWeight: 0.35, // EMA-gap signal weight: trend leads, carry tilts
-  maxStepFrac: 0.12, // largest notional step per coin per order
-  minDeltaFrac: 0.02, // ignore rebalance deltas below 2% of equity
-  cooldownMs: 1800_000, // at most one order per coin per 30 minutes
-  dayLossCapFrac: -0.0045, // -0.45% UTC day: flatten and park
-  dayHalveFrac: 0.005, // +0.50% UTC day: halve gross
-  dayLockFrac: 0.009, // +0.90% UTC day: flatten and park
-  trailArmFrac: 0.0045, // intraday peak that arms the give-back guard
-  trailKeepFrac: 0.5, // flatten if the day keeps less than 50% of peak
-  weekLockFrac: 0.016, // +1.6% cumulative: flatten, park for the race
-  weekDeriskFrac: -0.012, // -1.2% cumulative: halve gross
-  splitDerisk: 0.9, // gross multiplier into a UTC midnight boundary
+  targetGrossFrac: 2.6, // sum |weights| across the book
+  maxNetFrac: 2.6, // |sum weights| cap (trend days run net long)
+  maxSingleFrac: 1.15, // per-coin cap
+  carryWeight: 0.8, // funding signal weight (tilt only)
+  trendWeight: 0.6, // EMA-gap signal weight
+  momentumWeight: 0.25, // 24h return signal weight
+  topLongs: 3, // concentrate into the three strongest longs
+  topShorts: 1, // plus the single strongest short hedge
+  maxStepFrac: 0.011, // TWAP slice cap per order (~1.1% of equity)
+  minDeltaFrac: 0.0012, // ignore rebalance deltas below 0.12% of equity
+  cooldownMs: 30_000, // at most one slice per coin per 30 seconds
+  dayLossCapFrac: -0.0085, // -0.85% UTC day: flatten and park
+  dayHalveFrac: 0.0085, // +0.85% UTC day: halve gross
+  dayLockFrac: 0.0135, // +1.35% UTC day: flatten and park (bank it)
+  trailArmFrac: 0.009, // intraday peak that arms the give-back guard
+  trailKeepFrac: 0.55, // flatten if the day keeps less than 55% of peak
+  weekLockFrac: 0.032, // +3.2% cumulative: flatten, park for the race
+  weekDeriskFrac: -0.02, // -2.0% cumulative: halve gross
+  splitDerisk: 0.85, // gross multiplier into a UTC midnight boundary
 };
 
 export function ema(values, period) {
@@ -116,9 +124,23 @@ export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac) {
     const carryDailyPct = -m.funding * 24 * 100;
     const slow = ema(m.closes, 21);
     const trendPct = slow > 0 ? (ema(m.closes, 8) / slow - 1) * 100 : 0;
-    const signal = CONFIG.trendWeight * trendPct + CONFIG.carryWeight * carryDailyPct;
+    const dayAgo = m.closes.length > 24 ? m.closes[m.closes.length - 25] : m.closes[0];
+    const momentumPct = dayAgo > 0 ? (m.price / dayAgo - 1) * 100 : 0;
+    const signal =
+      CONFIG.trendWeight * trendPct +
+      CONFIG.momentumWeight * momentumPct +
+      CONFIG.carryWeight * carryDailyPct;
     raw[coin] = signal / (dailyVol(m.closes) * 100);
   }
+  // Concentration: keep only the strongest longs and the strongest
+  // short; everything else targets zero and is sliced out. A diffuse
+  // ten-coin book cannot reach the paid line; the leaders concentrate.
+  const ranked = Object.keys(raw).sort((a, b) => raw[b] - raw[a]);
+  const keep = new Set([
+    ...ranked.filter((c) => raw[c] > 0).slice(0, CONFIG.topLongs),
+    ...ranked.filter((c) => raw[c] < 0).slice(-CONFIG.topShorts),
+  ]);
+  for (const coin of Object.keys(raw)) if (!keep.has(coin)) raw[coin] = 0;
   const coins = Object.keys(raw);
   if (!coins.length || grossFrac <= 0) return Object.fromEntries(coins.map((c) => [c, 0]));
 
@@ -383,7 +405,7 @@ async function main() {
     apiKey: requiredEnv('CT_API_KEY'),
     commit8: requiredEnv('RACE_COMMIT8').toLowerCase(),
     live: process.env.LIVE === '1',
-    pollSec: Math.max(60, Number(process.env.POLL_SEC) || 900),
+    pollSec: Math.max(60, Number(process.env.POLL_SEC) || 60),
     stateFile: process.env.STATE_FILE?.trim() || './.bot-state.json',
   };
   if (!/^[0-9a-f]{8}$/.test(cfg.commit8)) throw new Error('RACE_COMMIT8 must be exactly 8 hex characters');
@@ -412,25 +434,29 @@ function selftest() {
     ZEC: { price: 800, funding: 0.0000077, closes: flat },
     XRP: { price: 0.8, funding: -0.000003, closes: falling },
     NEAR: { price: 2.25, funding: 0.0000125, closes: flat },
+    AAVE: { price: 97, funding: 0.0000125, closes: rising },
+    DOGE: { price: 0.05, funding: 0.0000125, closes: flat },
+    UNI: { price: 4.7, funding: 0.0000125, closes: rising },
   };
-  const t = computeTargets(market, 1.1);
+  const t = computeTargets(market, CONFIG.targetGrossFrac);
   const gross = Object.values(t).reduce((a, w) => a + Math.abs(w), 0);
   const net = Object.values(t).reduce((a, w) => a + w, 0);
   const checks = [
-    ['longs the uptrend (BTC)', t.BTC > 0],
-    ['shorts the downtrend (HYPE)', t.HYPE < 0],
-    ['gross within budget', gross <= 1.1 + 1e-9],
+    ['concentrates into at most 4 names', Object.values(t).filter((w) => w !== 0).length <= 4],
+    ['longs the strongest uptrend', Math.max(...Object.values(t)) > 0.5],
+    ['gross within budget', gross <= CONFIG.targetGrossFrac + 1e-9],
     ['net within cap', Math.abs(net) <= CONFIG.maxNetFrac + 1e-9],
     ['single-coin cap', Object.values(t).every((w) => Math.abs(w) <= CONFIG.maxSingleFrac + 1e-9)],
     ['zero gross is flat', Object.values(computeTargets(market, 0)).every((w) => w === 0)],
-    ['loss cap parks', riskAction(-0.0046, 0) === 'park'],
-    ['profit lock parks', riskAction(0.0091, 0.0091) === 'park'],
-    ['give-back parks', riskAction(0.002, 0.005) === 'park'],
-    ['mid profit halves', riskAction(0.006, 0.006) === 'halve'],
+    ['loss cap parks', riskAction(-0.0086, 0) === 'park'],
+    ['profit lock parks', riskAction(0.0136, 0.0136) === 'park'],
+    ['give-back parks', riskAction(0.004, 0.01) === 'park'],
+    ['mid profit halves', riskAction(0.009, 0.009) === 'halve'],
     ['calm day runs', riskAction(0.001, 0.001) === 'run'],
-    ['week lock parks', weekAction(0.017) === 'park'],
-    ['week derisk halves', weekAction(-0.013) === 'halve'],
-    ['split derisk at 23:45 UTC', splitMultiplier(Date.parse('2026-12-29T23:45:00Z')) === 0.9],
+    ['week lock parks', weekAction(0.033) === 'park'],
+    ['week derisk halves', weekAction(-0.021) === 'halve'],
+    ['split derisk at 23:45 UTC', splitMultiplier(Date.parse('2026-12-29T23:45:00Z')) === CONFIG.splitDerisk],
+    ['twap slicing parameters', CONFIG.maxStepFrac <= 0.012 && CONFIG.cooldownMs <= 60_000],
     ['steady gains beat equal-mean swingy gains at gamma=10', mppmApprox([0.001, 0.001, 0.001, 0.001]) > mppmApprox([0.009, -0.007, 0.009, -0.007])],
     ['flat book scores near zero', Math.abs(mppmApprox([0, 0, 0])) < 1e-12],
   ];

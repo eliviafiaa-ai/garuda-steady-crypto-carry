@@ -4,17 +4,17 @@
 [![rank](https://make.fun/badge/predicted-crypto-week-02/eliviafiaa-ai/garuda-steady-crypto-carry/rank.svg)](https://make.fun/bounty/predicted-crypto-week-02/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 [![reward](https://make.fun/badge/predicted-crypto-week-02/eliviafiaa-ai/garuda-steady-crypto-carry/reward.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 
-A deliberately quiet live paper-trading bot for the make.fun
+A concentrated trend live paper-trading bot for the make.fun
 **predicted-crypto-week-02** race on predicted.gg (spot or perps; this
-bot trades crypto perpetuals only). A trend-plus-carry book across
-seven perpetuals (BTC, ETH, SOL, HYPE, ZEC, XRP, NEAR), inverse-
-volatility sized, gross exposure about 1.1x equity, net capped near
-0.55x, with a large minimum rebalance delta, a 30-minute per-coin order
-cooldown, and hard daily and weekly risk rails. The race is scored by
-annualized MPPM(gamma=10) over eight UTC calendar-day splits, which
-punishes daily-return variance hard, so the strategy optimizes for
-small, steady, survivable gains and minimal turnover over lottery
-trades. See `STRATEGY.md` for the full reasoning and risk budget.
+bot trades crypto perpetuals only). v2 holds the top-3 trend longs
+plus the strongest short hedge across all ten listed perpetuals,
+volatility-scaled, gross exposure about 2.6x equity, executed in
+TWAP slices near 1.1% of equity per order, with hard daily
+bank/loss rails per UTC split. The race is scored by annualized
+MPPM(gamma=10) over eight UTC calendar-day splits, top 50 paid above
+cash par; v2 sizes up from v1's quiet book to chase that paid line
+while banking good splits instead of riding them into variance.
+See `STRATEGY.md` for the full reasoning and risk budget.
 
 ## Run it
 

@@ -15,27 +15,30 @@ const market = {
   ZEC: { price: 800, funding: 0.0000077, closes: flat },
   XRP: { price: 0.8, funding: -0.000003, closes: falling },
   NEAR: { price: 2.25, funding: 0.0000125, closes: flat },
+  AAVE: { price: 97, funding: 0.0000125, closes: rising },
+  DOGE: { price: 0.05, funding: 0.0000125, closes: flat },
+  UNI: { price: 4.7, funding: 0.0000125, closes: rising },
 };
-const t = computeTargets(market, 1.1);
+const t = computeTargets(market, CONFIG.targetGrossFrac);
 const gross = Object.values(t).reduce((a, w) => a + Math.abs(w), 0);
 const net = Object.values(t).reduce((a, w) => a + w, 0);
 const nonce = computeBindNonce('predicted-crypto-week-02', 'account-id', 'agt_example');
 
 const checks = [
-  ['longs the uptrend', t.BTC > 0 && t.ETH > 0],
-  ['shorts the downtrend', t.HYPE < 0 && t.XRP < 0],
-  ['gross within budget', gross <= 1.1 + 1e-9],
+  ['concentrates into at most 4 names', Object.values(t).filter((w) => w !== 0).length <= 4],
+  ['longs the strongest uptrend', Math.max(...Object.values(t)) > 0.5],
+  ['gross within budget', gross <= CONFIG.targetGrossFrac + 1e-9],
   ['net within cap', Math.abs(net) <= CONFIG.maxNetFrac + 1e-9],
   ['single-coin cap', Object.values(t).every((w) => Math.abs(w) <= CONFIG.maxSingleFrac + 1e-9)],
-  ['loss cap parks', riskAction(-0.0046, 0) === 'park'],
-  ['profit lock parks', riskAction(0.0091, 0.0091) === 'park'],
-  ['week lock parks', weekAction(0.017) === 'park'],
-  ['week derisk halves', weekAction(-0.013) === 'halve'],
-  ['split derisk near midnight', splitMultiplier(Date.parse('2026-12-29T23:50:00Z')) === 0.9],
+  ['loss cap parks', riskAction(-0.0086, 0) === 'park'],
+  ['profit lock parks', riskAction(0.0136, 0.0136) === 'park'],
+  ['week lock parks', weekAction(0.033) === 'park'],
+  ['week derisk halves', weekAction(-0.021) === 'halve'],
+  ['split derisk near midnight', splitMultiplier(Date.parse('2026-12-29T23:50:00Z')) === CONFIG.splitDerisk],
   ['steady beats equal-mean swingy at gamma=10', mppmApprox([0.001, 0.001, 0.001, 0.001]) > mppmApprox([0.009, -0.007, 0.009, -0.007])],
   ['bind nonce shape', /^mf1:[a-z2-7]{40}$/.test(nonce)],
   ['bind nonce deterministic', nonce === computeBindNonce('predicted-crypto-week-02', 'account-id', 'agt_example')],
-  ['low-turnover parameters', CONFIG.minDeltaFrac >= 0.02 && CONFIG.cooldownMs >= 1800_000],
+  ['twap slicing parameters', CONFIG.maxStepFrac <= 0.012 && CONFIG.cooldownMs <= 60_000],
 ];
 let failed = 0;
 for (const [name, ok] of checks) {

@@ -1,73 +1,64 @@
-# Strategy — Garuda Steady Crypto Carry
+# Strategy — Garuda Steady Crypto Carry (v2)
 
 ## What the score actually rewards
 
 The race is ranked by annualized MPPM(gamma=10) over the eight UTC
 calendar-day splits of 2026-12-28T21:54Z to 2027-01-04T21:54Z (the
 first and last partial), tie-break lower max drawdown, paid only above
-the cash-par floor (MPPM > 0). For small daily returns,
+the cash-par floor (MPPM > 0), top 50 paid. For small daily returns,
 MPPM(gamma=10) is approximately 365 * (mean excess return - 4.5 *
-variance), so variance is taxed about nine times harder than in a
-Sharpe ratio. A book with 1% daily volatility needs roughly +0.045%
-mean return every day just to offset its own variance tax. A calm
-book at 0.3% daily volatility needs only about +0.004% a day. The
-design therefore maximizes the probability of eight small positive
-splits, not the size of any single day.
+variance): steady positive splits beat swingy ones at the same mean.
 
-## The turnover lesson
+## Why v2 is aggressive
 
-An earlier sibling bot rebalanced in tiny tranches every five
-minutes, placed over a thousand orders in a week, and paid its edge
-away in fees and spread. Every rule below exists to prevent that:
-15-minute ticks, a 2%-of-equity minimum rebalance delta, a
-30-minute per-coin order cooldown, and position steps capped at 12%
-of equity. The book is built in a few tranches, then left alone
-unless the signal genuinely moves. Expected order count for the week
-is in the dozens, not the thousands — comfortably above the 10-fill
-gate, far below churn.
+v1 ran a quiet 1.1x diversified book. By 29 Dec the dev leaderboard
+showed the top-50 line at MPPM 2.40 (+3.0% in the first splits), with
+leaders running concentrated leveraged trend books and banking gains
+daily. A calm book projecting +0.1-0.2% per split finishes near
+MPPM 0.2-0.5 — above cash par, far below the paid line. v2 therefore
+concentrates and levers up, while keeping hard daily rails so one bad
+split cannot destroy the score: the target is roughly +0.4-0.6% per
+remaining split, banked, with no split worse than about -0.85%.
 
 ## The book
 
-- **Universe**: seven crypto perpetuals — BTC, ETH, SOL, HYPE, ZEC,
-  XRP, NEAR (`<BASE>-PERP.HYPERLIQUID`, `asset_class: "crypto"`).
-  Perpetuals only; the resting BTC-USD bind order never fills.
-- **Trend core**: an EMA(8)/EMA(21) gap on hourly OKX swap closes.
-  Crypto trends persist over days more often than they reverse
-  intraday, and the race window is a week.
-- **Carry tilt**: funding accrues hourly. Long the coins whose
-  funding is negative (longs are paid), short the coins whose funding
-  is positive (shorts are paid), scaled by funding per day. Carry
-  also acts as a crowding gauge: paying rich funding to chase a weak
-  trend is exactly the trade gamma=10 taxes.
-- **Sizing**: signals divided by realized daily volatility (72 hourly
-  closes), normalized to a 1.1x gross budget, capped at 0.30x per
-  coin, heavier side scaled so net exposure stays within 0.55x. One
-  order never exceeds the venue's 25%-of-equity cap; at these sizes
-  no position approaches a liquidation path.
-- **Tagging**: every race order carries `mf1.<commit8>.<n>`; the bind
-  order is the only untagged one, keeping the tagged share far above
-  the 80% gate.
+- **Universe**: all ten listed crypto perpetuals — BTC, ETH, SOL,
+  HYPE, ZEC, XRP, NEAR, AAVE, DOGE, UNI
+  (`<BASE>-PERP.HYPERLIQUID`, `asset_class: "crypto"`). Perpetuals
+  only; the resting bind order never fills. Venue leverage cap 5x;
+  this book runs about 2.6x gross.
+- **Signal**: EMA(8)/EMA(21) trend gap plus 24h return on hourly OKX
+  swap closes, divided by realized daily volatility, with a small
+  funding-carry tilt (longs prefer negative funding, shorts positive).
+- **Concentration**: only the top-3 positive signals are held long
+  and the single strongest negative signal short; everything else
+  targets zero. Single-coin cap 1.15x equity, net cap 2.6x.
+- **Execution**: TWAP slicing. Orders are capped near 1.1% of equity
+  with a 30-second per-coin cooldown and 1-minute ticks. The venue
+  fee is a flat 4.5 bps of notional and fills walk the book depth,
+  so building a position in slices costs no extra fee versus one
+  large market order and reduces market impact. Every race order is
+  tagged `mf1.<commit8>.<n>`; the bind order is the only untagged
+  one, keeping the tagged share above the 80% gate.
 
 ## Risk rails
 
 Daily, per UTC split:
 
-- Day P&L at or below -0.45%: flatten and park until the next UTC
+- Day P&L at or below -0.85%: flatten and park until the next UTC
   day, bounding the worst split.
-- Day P&L at or above +0.50%: halve gross and keep collecting.
-- Day P&L at or above +0.90%, or a give-back below 50% of an
-  intraday peak of at least +0.45%: flatten and park, banking the
+- Day P&L at or above +0.85%: halve gross and keep collecting.
+- Day P&L at or above +1.35%, or a give-back below 55% of an
+  intraday peak of at least +0.90%: flatten and park, banking the
   split.
-- Gross trims 10% from 23:35 to 00:10 UTC around each split boundary.
+- Gross trims 15% from 23:35 to 00:10 UTC around each split boundary.
 
 Weekly:
 
-- Cumulative +1.6% or better: flatten and park for the rest of the
-  race. That banks a clearly positive MPPM; further variance can
-  only tax it.
-- Cumulative -1.2% or worse: halve gross. Parking would lock in a
-  negative score; a smaller book keeps a recovery path at half the
-  variance.
+- Cumulative +3.2% or better: flatten and park for the rest of the
+  race, banking a score near the paid line.
+- Cumulative -2.0% or worse: halve gross, keeping a recovery path
+  at half the variance.
 - The book is fully flat from 21:15 UTC on the final day, well before
   the 21:54 UTC deadline reading.
 
@@ -75,16 +66,17 @@ Weekly:
 
 Dry-run by default (`LIVE=1` to trade), API key only from the
 environment, state (order counter, day equity, peak, parked flags,
-per-coin cooldowns) persisted locally outside the repository, no
-averaging down beyond the capped rebalance steps, no spot orders.
+per-coin cooldowns) persisted locally outside the repository, no spot
+orders, no order above the venue's 25%-of-equity cap (slices are far
+below it), and gross far below the 5x leverage cap so no position
+approaches a liquidation path under the daily loss rail.
 
 ## Known limits
 
-Trend signals whipsaw in ranging weeks, and funding can flip sign or
-compress to baseline on both sides, leaving the residual basis
-between longs and shorts to dominate. Paper fills, fees, and
-slippage on predicted.gg are whatever the venue gives. Eight splits
-is a small sample: a lucky concentrated bot can finish above a calm
-book in a trending week. The design trades that upside for a high
-probability of finishing above cash par with a tiny drawdown, which
-is what gamma=10 pays for.
+Concentrated trend books whipsaw when the trend breaks: the daily
+loss rail bounds that to about -0.85% per split, but two such splits
+in a row would end the top-50 chase. Funding on crowded longs is a
+drag. Eight splits is a small sample and the final paid line depends
+on how many leaders blow up or keep banking; v2 trades v1's high
+probability of a small positive score for a real chance at the paid
+places, which is what the entrant asked for.
