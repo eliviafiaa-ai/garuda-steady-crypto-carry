@@ -13,7 +13,11 @@
 // run single-name books near 4x gross and bank +5-8% days, and one
 // +2-3% split is worth roughly MPPM 0.8-1.16 on its own. Daily
 // returns are truncated by the rails, so raising gross mostly raises
-// the speed of reaching the upper rail, not unbounded variance. So v3:
+// the speed of reaching the upper rail, not unbounded variance. The
+// rails are therefore widened asymmetrically: the loss park stays
+// tight enough to protect the variance term, while the halve/lock
+// levels move up so a genuine trend day is banked at a size that can
+// clear the top-50 cutoff instead of being cut early. So v3:
 //   * Same trend signal (EMA gap + 24h return, vol-scaled, small carry
 //     tilt) across all ten listed perpetuals, top-3 longs plus the
 //     single strongest short hedge, gross about 3.6x equity (venue
@@ -61,7 +65,10 @@ export const RACE_END = Date.parse('2027-01-04T21:54:00Z');
 export const FLATTEN_AT = Date.parse('2027-01-04T21:15:00Z');
 
 // Risk budget v3: concentrated trend at 3.6x gross, rails widened so
-// a trend day can bank +2.2% instead of being cut at +1.35%.
+// a trend day can bank +2.2% instead of being cut at +1.35%. The
+// halve level (+1.20%) de-risks into strength rather than exiting,
+// and the trail guard only arms at that same level, so ordinary
+// intraday noise below it never forces a flatten.
 export const CONFIG = {
   targetGrossFrac: 3.6, // sum |weights| across the book
   maxNetFrac: 3.6, // |sum weights| cap (trend days run net long)

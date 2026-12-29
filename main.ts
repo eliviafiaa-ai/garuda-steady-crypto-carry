@@ -8,7 +8,9 @@
 // strategy is a concentrated trend book (top-3 longs, one short hedge,
 // about 3.6x gross) executed in small TWAP slices with widened daily
 // bank/loss rails (lock +2.20%, loss park -1.10%), sized to chase
-// the top-50 MPPM cutoff without cutting trend days short.
+// the top-50 MPPM cutoff without cutting trend days short. This
+// entrypoint itself never trades: it only validates and copies the
+// bind file, so the sandbox run stays deterministic and offline.
 
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
