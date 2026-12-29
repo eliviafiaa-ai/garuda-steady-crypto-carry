@@ -4,10 +4,11 @@
 // thing: validate the bind file's shape and copy PREDICTED.json from the
 // repository root (/bot) to /output/PREDICTED.json, byte for byte. The
 // live trading bot in node/bot.mjs runs on the entrant's own machine
-// against https://api.predicted.gg throughout the race window. The v2
+// against https://api.predicted.gg throughout the race window. The v3
 // strategy is a concentrated trend book (top-3 longs, one short hedge,
-// about 2.6x gross) executed in small TWAP slices with daily
-// bank/loss rails, sized to chase the top-50 MPPM cutoff.
+// about 3.6x gross) executed in small TWAP slices with widened daily
+// bank/loss rails (lock +2.20%, loss park -1.10%), sized to chase
+// the top-50 MPPM cutoff without cutting trend days short.
 
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

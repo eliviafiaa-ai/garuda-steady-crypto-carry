@@ -30,15 +30,18 @@ const checks = [
   ['gross within budget', gross <= CONFIG.targetGrossFrac + 1e-9],
   ['net within cap', Math.abs(net) <= CONFIG.maxNetFrac + 1e-9],
   ['single-coin cap', Object.values(t).every((w) => Math.abs(w) <= CONFIG.maxSingleFrac + 1e-9)],
-  ['loss cap parks', riskAction(-0.0086, 0) === 'park'],
-  ['profit lock parks', riskAction(0.0136, 0.0136) === 'park'],
-  ['week lock parks', weekAction(0.033) === 'park'],
+  ['loss cap parks', riskAction(-0.0111, 0) === 'park'],
+  ['profit lock parks', riskAction(0.0221, 0.0221) === 'park'],
+  ['trend day below halve still runs', riskAction(0.01, 0.01) === 'run'],
+  ['week lock parks', weekAction(0.046) === 'park'],
   ['week derisk halves', weekAction(-0.021) === 'halve'],
   ['split derisk near midnight', splitMultiplier(Date.parse('2026-12-29T23:50:00Z')) === CONFIG.splitDerisk],
   ['steady beats equal-mean swingy at gamma=10', mppmApprox([0.001, 0.001, 0.001, 0.001]) > mppmApprox([0.009, -0.007, 0.009, -0.007])],
   ['bind nonce shape', /^mf1:[a-z2-7]{40}$/.test(nonce)],
   ['bind nonce deterministic', nonce === computeBindNonce('predicted-crypto-week-02', 'account-id', 'agt_example')],
-  ['twap slicing parameters', CONFIG.maxStepFrac <= 0.012 && CONFIG.cooldownMs <= 60_000],
+  ['twap slicing parameters', CONFIG.maxStepFrac <= 0.006 && CONFIG.cooldownMs <= 30_000],
+  ['v3 gross and single caps', CONFIG.targetGrossFrac === 3.6 && CONFIG.maxSingleFrac === 1.6],
+  ['v3 rails widened', CONFIG.dayLockFrac === 0.022 && CONFIG.dayLossCapFrac === -0.011 && CONFIG.weekLockFrac === 0.045],
 ];
 let failed = 0;
 for (const [name, ok] of checks) {

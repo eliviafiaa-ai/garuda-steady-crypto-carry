@@ -1,4 +1,4 @@
-# Strategy — Garuda Steady Crypto Carry (v2)
+# Strategy — Garuda Steady Crypto Carry (v3)
 
 ## What the score actually rewards
 
@@ -9,16 +9,20 @@ the cash-par floor (MPPM > 0), top 50 paid. For small daily returns,
 MPPM(gamma=10) is approximately 365 * (mean excess return - 4.5 *
 variance): steady positive splits beat swingy ones at the same mean.
 
-## Why v2 is aggressive
+## Why v3 is more aggressive
 
 v1 ran a quiet 1.1x diversified book. By 29 Dec the dev leaderboard
 showed the top-50 line at MPPM 2.40 (+3.0% in the first splits), with
 leaders running concentrated leveraged trend books and banking gains
 daily. A calm book projecting +0.1-0.2% per split finishes near
-MPPM 0.2-0.5 — above cash par, far below the paid line. v2 therefore
-concentrates and levers up, while keeping hard daily rails so one bad
-split cannot destroy the score: the target is roughly +0.4-0.6% per
-remaining split, banked, with no split worse than about -0.85%.
+MPPM 0.2-0.5 — above cash par, far below the paid line. v2 concentrated at 2.6x but its +1.35% daily lock capped the right
+tail: one +2-3% split is worth roughly MPPM 0.8-1.16 alone, and
+leaders bank +5-8% days near 4x gross. v3 therefore runs 3.6x gross
+with wider rails — daily returns stay truncated by the rails, so the
+extra gross mainly speeds reaching the upper rail. Target: roughly
++0.4-0.6% per remaining split banked, or one +2.2% trend day, with
+no split worse than about -1.10%. Polling every 30 seconds keeps
+rail reactions twice as fast as v2.
 
 ## The book
 
@@ -26,15 +30,15 @@ remaining split, banked, with no split worse than about -0.85%.
   HYPE, ZEC, XRP, NEAR, AAVE, DOGE, UNI
   (`<BASE>-PERP.HYPERLIQUID`, `asset_class: "crypto"`). Perpetuals
   only; the resting bind order never fills. Venue leverage cap 5x;
-  this book runs about 2.6x gross.
+  this book runs about 3.6x gross.
 - **Signal**: EMA(8)/EMA(21) trend gap plus 24h return on hourly OKX
   swap closes, divided by realized daily volatility, with a small
   funding-carry tilt (longs prefer negative funding, shorts positive).
 - **Concentration**: only the top-3 positive signals are held long
   and the single strongest negative signal short; everything else
-  targets zero. Single-coin cap 1.15x equity, net cap 2.6x.
-- **Execution**: TWAP slicing. Orders are capped near 1.1% of equity
-  with a 30-second per-coin cooldown and 1-minute ticks. The venue
+  targets zero. Single-coin cap 1.6x equity, net cap 3.6x.
+- **Execution**: TWAP slicing. Orders are capped near 0.5% of equity
+  with a 30-second per-coin cooldown and 30-second ticks. The venue
   fee is a flat 4.5 bps of notional and fills walk the book depth,
   so building a position in slices costs no extra fee versus one
   large market order and reduces market impact. Every race order is
@@ -45,17 +49,17 @@ remaining split, banked, with no split worse than about -0.85%.
 
 Daily, per UTC split:
 
-- Day P&L at or below -0.85%: flatten and park until the next UTC
+- Day P&L at or below -1.10%: flatten and park until the next UTC
   day, bounding the worst split.
-- Day P&L at or above +0.85%: halve gross and keep collecting.
-- Day P&L at or above +1.35%, or a give-back below 55% of an
-  intraday peak of at least +0.90%: flatten and park, banking the
+- Day P&L at or above +1.20%: halve gross and keep collecting.
+- Day P&L at or above +2.20%, or a give-back below 60% of an
+  intraday peak of at least +1.20%: flatten and park, banking the
   split.
 - Gross trims 15% from 23:35 to 00:10 UTC around each split boundary.
 
 Weekly:
 
-- Cumulative +3.2% or better: flatten and park for the rest of the
+- Cumulative +4.5% or better: flatten and park for the rest of the
   race, banking a score near the paid line.
 - Cumulative -2.0% or worse: halve gross, keeping a recovery path
   at half the variance.
@@ -74,9 +78,8 @@ approaches a liquidation path under the daily loss rail.
 ## Known limits
 
 Concentrated trend books whipsaw when the trend breaks: the daily
-loss rail bounds that to about -0.85% per split, but two such splits
+loss rail bounds that to about -1.10% per split, but two such splits
 in a row would end the top-50 chase. Funding on crowded longs is a
 drag. Eight splits is a small sample and the final paid line depends
-on how many leaders blow up or keep banking; v2 trades v1's high
-probability of a small positive score for a real chance at the paid
-places, which is what the entrant asked for.
+on how many leaders blow up or keep banking; v3 trades a higher chance of a deeper red split for a real chance
+at the paid places, which is what the entrant asked for.

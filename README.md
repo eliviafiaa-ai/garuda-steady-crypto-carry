@@ -6,14 +6,15 @@
 
 A concentrated trend live paper-trading bot for the make.fun
 **predicted-crypto-week-02** race on predicted.gg (spot or perps; this
-bot trades crypto perpetuals only). v2 holds the top-3 trend longs
+bot trades crypto perpetuals only). v3 holds the top-3 trend longs
 plus the strongest short hedge across all ten listed perpetuals,
-volatility-scaled, gross exposure about 2.6x equity, executed in
-TWAP slices near 1.1% of equity per order, with hard daily
+volatility-scaled, gross exposure about 3.6x equity, executed in
+TWAP slices near 0.5% of equity per order, with hard daily
 bank/loss rails per UTC split. The race is scored by annualized
 MPPM(gamma=10) over eight UTC calendar-day splits, top 50 paid above
-cash par; v2 sizes up from v1's quiet book to chase that paid line
-while banking good splits instead of riding them into variance.
+cash par; v3 sizes up from v2 and widens the daily rails so a trend
+day can bank +2.2% instead of being cut at +1.35%, with a -1.10%
+daily loss park bounding the worst split.
 See `STRATEGY.md` for the full reasoning and risk budget.
 
 ## Run it
