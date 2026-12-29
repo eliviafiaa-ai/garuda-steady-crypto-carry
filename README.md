@@ -4,17 +4,27 @@
 [![rank](https://make.fun/badge/predicted-crypto-week-02/eliviafiaa-ai/garuda-steady-crypto-carry/rank.svg)](https://make.fun/bounty/predicted-crypto-week-02/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 [![reward](https://make.fun/badge/predicted-crypto-week-02/eliviafiaa-ai/garuda-steady-crypto-carry/reward.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 
-A concentrated trend live paper-trading bot for the make.fun
-**predicted-crypto-week-02** race on predicted.gg (spot or perps; this
-bot trades crypto perpetuals only). v3 holds the top-3 trend longs
-plus the strongest short hedge across all ten listed perpetuals,
-volatility-scaled, gross exposure about 3.6x equity, executed in
-TWAP slices near 0.5% of equity per order, with hard daily
-bank/loss rails per UTC split. The race is scored by annualized
-MPPM(gamma=10) over eight UTC calendar-day splits, top 50 paid above
-cash par; v3 sizes up from v2 and widens the daily rails so a trend
-day can bank +2.2% instead of being cut at +1.35%, with a -1.10%
-daily loss park bounding the worst split.
+A concentrated trend-following bot that paper-trades live in the
+make.fun **predicted-crypto-week-02** race on predicted.gg. The
+race allows spot or perps; this entry uses crypto perpetuals only.
+Across the ten listed perpetuals, v3 keeps just four positions: the
+top-3 trend longs and the single strongest short as a hedge, each
+sized after scaling its signal by realized volatility. Gross
+exposure runs at about 3.6x equity, no single coin above 1.6x, and
+orders are worked in TWAP slices of roughly 0.5% of equity on a
+30-second poll, so fills stay gradual at a flat 4.5 bps fee.
+
+Scoring is annualized MPPM(gamma=10) over eight UTC calendar-day
+splits, with the top 50 paid only above cash par (MPPM > 0). That
+scoring is why v3 is bolder than v2: v2's +1.35% daily lock cut off
+the strong trend days a top-50 finish needs, so v3 raises gross to
+3.6x and widens the daily rails — halve at +1.20%, bank and park at
++2.20%, a give-back guard that keeps at least 60% of a +1.20%
+intraday peak, and a -1.10% loss park that bounds the worst split.
+Week-level rails park the book for good at +4.5% cumulative or halve
+gross at -2.0%, and everything is flat from 21:15 UTC on the final
+day, ahead of the 21:54 UTC deadline. Every race order is tagged
+`mf1.<commit8>.<n>` to stay above the 80% tagged-fill gate.
 See `STRATEGY.md` for the full reasoning and risk budget.
 
 ## Run it

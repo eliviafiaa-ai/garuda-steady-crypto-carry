@@ -41,6 +41,19 @@
 // perpetuals only), every race order tagged mf1.<commit8>.<n>. The
 // resting mf1: bind order is the only untagged order.
 //
+// Why the tagging and slicing discipline matters for the score: the
+// race attributes fills to the submitted commit through that tag, and
+// the tagged share of fills must stay above the 80% gate, so no race
+// order may ever go out untagged or under a stale commit id. Slicing
+// supports the same goal from the fill-quality side — because the fee
+// is a flat 4.5 bps of notional with no per-order charge, working a
+// position in ~0.5%-of-equity tranches on the 30-second cooldown
+// costs nothing extra in fees, while each smaller fill walks less of
+// the book depth and lands closer to the quoted price. The result is
+// a fill stream that is both fully attributable to this commit and
+// cheaper in slippage than a few large market orders would be, which
+// protects the thin per-split edge the rails are trying to bank.
+//
 // Required env (never commit keys):
 //   CT_API_KEY     API key of the bound predicted.gg agent
 //   RACE_COMMIT8   first 8 hex chars of the submitted commit SHA
