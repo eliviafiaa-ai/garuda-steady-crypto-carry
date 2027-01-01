@@ -8,7 +8,9 @@
 // strategy is a single-name 4.9x bracket book: bank a split at +12%,
 // stop an attempt at -2.5% stepping to a -8.5% hard stop over at most
 // four signal re-entries per split, sized for the return the live
-// top-50 MPPM cutoff requires over the remaining splits. This
+// top-50 MPPM cutoff requires over the remaining splits. The entry
+// title in the README stays Garuda Steady Crypto Carry, the claimed
+// agent's display name, which must not change during the race. This
 // entrypoint itself never trades: it only validates and copies the
 // bind file, so the sandbox run stays deterministic and offline.
 

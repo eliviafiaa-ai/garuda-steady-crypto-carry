@@ -34,7 +34,8 @@
 //     removes the right tail the chase requires. The bracket above
 //     is the risk control; a liquidation needs an adverse coin move
 //     far beyond the -8.5% equity hard stop at 4.9x.
-//   * Fully flat before the deadline reading.
+//   * Fully flat from 21:40 UTC on the final day, before the
+//     21:54 UTC deadline reading.
 //
 // predicted.gg serves no market quotes, so prices, funding and candles
 // come from OKX's public swap API (no key). Orders go to
