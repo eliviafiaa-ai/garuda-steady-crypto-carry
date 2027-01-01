@@ -6,24 +6,25 @@
 
 A single-name bracket bot that paper-trades live in the make.fun
 **predicted-crypto-week-02** race on predicted.gg. The race allows
-spot or perps; this entry uses crypto perpetuals only. Version 4
+spot or perps; this entry uses crypto perpetuals only. Version 5
 trades one coin at a time — the perpetual with the strongest
 trend/momentum/carry conviction times its realized volatility —
-long or short at 4.9x equity, just under the venue's 5x leverage
-cap. Orders are sliced at 24% of equity (the venue caps one opening
+long or short at 4.99x equity, just under the venue's 5x leverage
+cap. Orders are sliced at 24.9% of equity (the venue caps one opening
 order at 25%) so the position builds in minutes at a flat 4.5 bps
 fee.
 
 Scoring is annualized MPPM(gamma=10) over eight UTC calendar-day
 splits, with the top 50 paid only above cash par (MPPM > 0). After
 five splits the book was about -3.95% cumulative against a live
-top-50 cutoff near MPPM 8.9, so each remaining split needs roughly
-+9-13%: the earlier versions' bank and week rails capped splits far
-below that and made a paid place unreachable by construction. V4
-therefore runs a per-split bracket — bank and park the split at
-+12%; stop an attempt at -2.5%, wait 30 minutes, re-read the
-signal and re-enter up to four attempts per split with stops
-stepping to a -8.5% hard stop. There are no week rails. Everything
+top-50 cutoff near MPPM 8.9. V4's +12% bank and -8.5% hard stop
+then proved too tight: three stopped attempts hard-parked 1 Jan
+near -8.8%, a split that caps final MPPM near 7.1 at gamma=10.
+V5 therefore widens the bracket — bank and park the split at
++20%; stop an attempt at -2.5%, wait five minutes, re-read the
+signal and re-enter up to ten attempts per split with stops
+stepping by 2% to a -20.5% hard stop, and reopen loss-parked
+splits for recovery attempts. There are no week rails. Everything
 is flat from 21:40 UTC on the final day, ahead of the 21:54 UTC
 deadline. Every race order is tagged `mf1.<commit8>.<n>` to stay
 above the 80% tagged-order gate. See `STRATEGY.md` for the full

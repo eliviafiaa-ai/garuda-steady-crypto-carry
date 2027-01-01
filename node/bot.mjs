@@ -8,15 +8,25 @@
 // 365 * (mean excess return - 4.5 * variance), so variance is taxed
 // about nine times harder than in a Sharpe ratio.
 //
+// v5 design (1 Jan evening, maximum chase): the v4 bracket banked
+// nothing and stopped three attempts, then hard-parked the 1 Jan
+// split near -8.8%. At gamma=10 that single split caps final MPPM
+// near 7.1 even if the last three splits were infinite, and three
+// banked +12% splits would score only about MPPM 1.9. The bank is
+// therefore raised to +20%, the attempt ladder is extended to ten
+// attempts stepping to a -20.5% hard stop, re-entry cooldown drops
+// to five minutes, and a loss-parked split is reopened for recovery
+// attempts: the payout downside is already zero, so the only thing
+// that matters is the probability of reaching the paid line. Monte
+// Carlo over bracket variants (bank 12-30%, no-stop holds, tight
+// multi-attempt ladders) put this shape first under zero-drift,
+// signal-edge, persistent-trend and volatility sensitivities.
 // v4 design (1 Jan, final audit): after five splits the book sits at
 // about -3.95% cumulative while the live top-50 cutoff is near MPPM
 // 8.9, so the remaining splits (rest of 1 Jan plus 2/3/4 Jan) each
-// need roughly +9-13% for a paid place. The v3 rails (bank +2.20%,
-// park -1.10%, week halve below -2.0% cumulative) cap every remaining
-// split far below that need, which makes the paid line unreachable
-// by construction. The leaders run single-name books near the 5x
-// venue leverage cap and bank large days, then sit in cash. V4 copies
-// that shape with a per-split bracket:
+// need roughly +9-13% for a paid place. The leaders run single-name
+// books near the 5x venue leverage cap and bank large days. V4/V5
+// copy that shape with a per-split bracket:
 //   * Same trend signal (EMA gap + 24h return, small carry tilt)
 //     across all ten listed perpetuals, but only the single coin with
 //     the strongest conviction-times-volatility score is traded, long
@@ -79,27 +89,27 @@ export const FLATTEN_AT = Date.parse('2027-01-04T21:40:00Z');
 // one wrong direction from ending the chase, and re-entry on a fresh
 // signal gives the split further independent chances to bank.
 export const CONFIG = {
-  targetGrossFrac: 4.9, // single coin, just under the 5x venue cap
-  maxNetFrac: 4.9, // |sum weights| cap
-  maxSingleFrac: 4.9, // per-coin cap
+  targetGrossFrac: 4.99, // single coin, just under the 5x venue cap
+  maxNetFrac: 4.99, // |sum weights| cap
+  maxSingleFrac: 4.99, // per-coin cap
   carryWeight: 0.8, // funding signal weight (tilt only)
   trendWeight: 0.6, // EMA-gap signal weight
   momentumWeight: 0.25, // 24h return signal weight
   topLongs: 1, // single strongest name only
   topShorts: 0, // direction comes from the chosen coin's signal sign
-  maxStepFrac: 0.24, // slice cap per order (venue opening cap 25%)
+  maxStepFrac: 0.249, // slice cap per order (venue opening cap 25%)
   minDeltaFrac: 0.01, // ignore rebalance deltas below 1% of equity
-  cooldownMs: 10_000, // at most one slice per coin per 10 seconds
-  dayBankFrac: 0.12, // +12% UTC split: flatten and park (bank it)
+  cooldownMs: 5_000, // at most one slice per coin per 10 seconds
+  dayBankFrac: 0.20, // +20% UTC split: flatten and park (bank it)
   attemptStopFrac: -0.025, // first attempt stop for the split
   stopStepFrac: 0.02, // each later attempt stop is 2% deeper
-  maxAttempts: 4, // bracket attempts per split, hard stop -8.5%
-  reentryCooldownMs: 30 * 60_000, // pause and re-read signal after a stop
+  maxAttempts: 10, // bracket attempts per split, hard stop -20.5%
+  reentryCooldownMs: 5 * 60_000, // pause and re-read signal after a stop
   // Legacy rail names kept for the exported helpers below; v4 does
   // not halve or lock on cumulative return.
-  dayLossCapFrac: -0.085,
+  dayLossCapFrac: -0.205,
   dayHalveFrac: 1,
-  dayLockFrac: 0.12,
+  dayLockFrac: 0.20,
   trailArmFrac: 1,
   trailKeepFrac: 0,
   weekLockFrac: 1,
@@ -379,7 +389,11 @@ async function tick(cfg, state) {
   const market = await fetchMarket();
   let gross = CONFIG.targetGrossFrac * splitMultiplier(now);
   let action = riskAction(dayPnlFrac, state.stopsToday);
-  if (state.parkedDay === day || now >= FLATTEN_AT) action = 'park';
+  // v5: a loss-parked split reopens for recovery attempts. Bank and
+  // hard-stop parks are already re-derived from dayPnl every tick by
+  // riskAction, so honoring a stale parkedDay would only lock in a
+  // split return that caps final MPPM below the paid line.
+  if (now >= FLATTEN_AT) action = 'park';
   if (action === 'stop') {
     // Bracket attempt stopped: flatten, count it, and cool down
     // before re-reading the signal for a fresh attempt. The split
@@ -508,16 +522,19 @@ function selftest() {
   const net = Object.values(t).reduce((a, w) => a + w, 0);
   const checks = [
     ['single name only', Object.values(t).filter((w) => w !== 0).length === 1],
-    ['gross is 4.9x single coin', Math.abs(gross - 4.9) < 1e-9],
+    ['gross is 4.99x single coin', Math.abs(gross - 4.99) < 1e-9],
     ['net within cap', Math.abs(net) <= CONFIG.maxNetFrac + 1e-9],
     ['single-coin cap', Object.values(t).every((w) => Math.abs(w) <= CONFIG.maxSingleFrac + 1e-9)],
     ['zero gross is flat', Object.values(computeTargets(market, 0)).every((w) => w === 0)],
-    ['bank parks split', riskAction(0.121, 0) === 'park'],
+    ['bank parks split', riskAction(0.201, 0) === 'park'],
+    ['below v5 bank runs', riskAction(0.15, 0) === 'run'],
     ['first attempt stop', riskAction(-0.026, 0) === 'stop'],
     ['second attempt runs above deeper stop', riskAction(-0.026, 1) === 'run'],
     ['second attempt stop', riskAction(-0.046, 1) === 'stop'],
-    ['hard stop parks', riskAction(-0.086, 0) === 'park'],
-    ['last attempt stop parks', riskAction(-0.086, 3) === 'park'],
+    ['v4 hard stop no longer parks', riskAction(-0.086, 3) === 'stop'],
+    ['hard stop parks', riskAction(-0.206, 0) === 'park'],
+    ['last attempt stop parks', riskAction(-0.206, 9) === 'park'],
+    ['deep ladder still runs above level', riskAction(-0.15, 7) === 'run'],
     ['ordinary day runs', riskAction(0.05, 0) === 'run'],
     ['no week rails in v4', weekAction(-0.04) === 'run' && weekAction(0.2) === 'run'],
     ['no split derisk in v4', splitMultiplier(Date.parse('2026-12-29T23:45:00Z')) === 1],

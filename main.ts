@@ -4,11 +4,12 @@
 // thing: validate the bind file's shape and copy PREDICTED.json from the
 // repository root (/bot) to /output/PREDICTED.json, byte for byte. The
 // live trading bot in node/bot.mjs runs on the entrant's own machine
-// against https://api.predicted.gg throughout the race window. The v4
-// strategy is a single-name 4.9x bracket book: bank a split at +12%,
-// stop an attempt at -2.5% stepping to a -8.5% hard stop over at most
-// four signal re-entries per split, sized for the return the live
-// top-50 MPPM cutoff requires over the remaining splits. The entry
+// against https://api.predicted.gg throughout the race window. The v5
+// strategy is a single-name 4.99x bracket book: bank a split at +20%,
+// stop an attempt at -2.5% stepping by 2% to a -20.5% hard stop over
+// at most ten signal re-entries per split, with loss-parked splits
+// reopened for recovery, sized for the return the live top-50 MPPM
+// cutoff requires over the remaining splits. The entry
 // title in the README stays Garuda Steady Crypto Carry, the claimed
 // agent's display name, which must not change during the race. This
 // entrypoint itself never trades: it only validates and copies the

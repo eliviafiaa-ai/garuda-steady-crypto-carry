@@ -215,3 +215,20 @@ only by the scoreboard: from -3.95% with the cutoff near MPPM 8.9,
 a calm book has essentially no path to a paid place, while the
 bracket book has a small but real one, and the downside is bounded
 by the hard stop on each split.
+
+## V5 maximum chase (1 Jan evening)
+
+V4 stopped three attempts on 1 Jan and hard-parked the split near
+-8.8%. At gamma=10 that split alone caps final MPPM near 7.1 even
+with infinite remaining splits; three banked +12% splits after it
+score only about MPPM 1.9, and +20% three times about 4.1. The
+binding constraint is therefore the recorded split returns, not
+the signal. V5 raises the bank to +20%, extends the attempt ladder
+to ten attempts stepping from -2.5% to a -20.5% hard stop, cuts
+re-entry cooldown to five minutes, sizes at 4.99x with 24.9%
+slices, and reopens loss-parked splits for recovery attempts.
+Monte Carlo comparison of bracket shapes (bank 12-30%, no-stop
+holds, tight multi-attempt ladders; zero-drift, signal-edge,
+persistent-trend and volatility sensitivities) ranked the tight
+multi-attempt ladder with an 18-22% bank first; no-stop holds were
+worst because one adverse split destroys the MPPM asymptote.
