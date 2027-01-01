@@ -8,31 +8,33 @@
 // 365 * (mean excess return - 4.5 * variance), so variance is taxed
 // about nine times harder than in a Sharpe ratio.
 //
-// v3 design (29 Dec, audit round 3): v2's 2.6x book with a +1.35%
-// daily lock capped the right tail the top-50 chase needs — leaders
-// run single-name books near 4x gross and bank +5-8% days, and one
-// +2-3% split is worth roughly MPPM 0.8-1.16 on its own. Daily
-// returns are truncated by the rails, so raising gross mostly raises
-// the speed of reaching the upper rail, not unbounded variance. The
-// rails are therefore widened asymmetrically: the loss park stays
-// tight enough to protect the variance term, while the halve/lock
-// levels move up so a genuine trend day is banked at a size that can
-// clear the top-50 cutoff instead of being cut early. So v3:
-//   * Same trend signal (EMA gap + 24h return, vol-scaled, small carry
-//     tilt) across all ten listed perpetuals, top-3 longs plus the
-//     single strongest short hedge, gross about 3.6x equity (venue
-//     leverage cap is 5x), single coin up to 1.6x.
-//   * TWAP execution slicing: orders are capped near 0.5% of equity
-//     with a 30-second per-coin cooldown and 30-second ticks. The
-//     venue fee is a flat 4.5 bps of notional, so slicing a position
-//     build into tranches costs no extra fee and reduces impact.
-//   * Daily risk rails per UTC split: flatten and park after a -1.10%
-//     day, halve gross after +1.20%, flatten and park after +2.20% or
-//     after giving back 40% of a +1.20% intraday peak — letting a
-//     trend day run to a size that actually moves the score.
-//   * Week rails: flatten and park for the rest of the race after
-//     +4.5% cumulative, halve gross after -2.0% cumulative.
-//   * Fully flat well before the deadline reading.
+// v4 design (1 Jan, final audit): after five splits the book sits at
+// about -3.95% cumulative while the live top-50 cutoff is near MPPM
+// 8.9, so the remaining splits (rest of 1 Jan plus 2/3/4 Jan) each
+// need roughly +9-13% for a paid place. The v3 rails (bank +2.20%,
+// park -1.10%, week halve below -2.0% cumulative) cap every remaining
+// split far below that need, which makes the paid line unreachable
+// by construction. The leaders run single-name books near the 5x
+// venue leverage cap and bank large days, then sit in cash. V4 copies
+// that shape with a per-split bracket:
+//   * Same trend signal (EMA gap + 24h return, small carry tilt)
+//     across all ten listed perpetuals, but only the single coin with
+//     the strongest conviction-times-volatility score is traded, long
+//     or short, at 4.9x equity (venue leverage cap is 5x).
+//   * Orders are sliced at 24% of equity (venue cap 25% per opening
+//     order) with a 10-second per-coin cooldown, so the full position
+//     builds in about five minutes instead of hours. The venue fee is
+//     a flat 4.5 bps of notional, so slice size does not change fees.
+//   * Per-split bracket: bank and park the split at +12%; an attempt
+//     is stopped at -2.5% for the split, after which the bot waits
+//     30 minutes, re-reads the signal, and may re-enter (possibly a
+//     different coin or direction) up to four attempts per split,
+//     with stop levels stepping to -4.5%, -6.5% and a hard -8.5%.
+//   * No week rails: at -3.95% cumulative a week halve or lock only
+//     removes the right tail the chase requires. The bracket above
+//     is the risk control; a liquidation needs an adverse coin move
+//     far beyond the -8.5% equity hard stop at 4.9x.
+//   * Fully flat before the deadline reading.
 //
 // predicted.gg serves no market quotes, so prices, funding and candles
 // come from OKX's public swap API (no key). Orders go to
@@ -41,18 +43,12 @@
 // perpetuals only), every race order tagged mf1.<commit8>.<n>. The
 // resting mf1: bind order is the only untagged order.
 //
-// Why the tagging and slicing discipline matters for the score: the
-// race attributes fills to the submitted commit through that tag, and
-// the tagged share of fills must stay above the 80% gate, so no race
-// order may ever go out untagged or under a stale commit id. Slicing
-// supports the same goal from the fill-quality side — because the fee
-// is a flat 4.5 bps of notional with no per-order charge, working a
-// position in ~0.5%-of-equity tranches on the 30-second cooldown
-// costs nothing extra in fees, while each smaller fill walks less of
-// the book depth and lands closer to the quoted price. The result is
-// a fill stream that is both fully attributable to this commit and
-// cheaper in slippage than a few large market orders would be, which
-// protects the thin per-split edge the rails are trying to bank.
+// Why the tagging discipline matters for the score: the race
+// attributes fills to the submitted commit through that tag, and the
+// tagged share of accepted orders must stay above the 80% gate, so
+// no race order may ever go out untagged or under a stale commit id.
+// Every v4 order, including bracket exits and re-entries, carries the
+// mf1.<commit8>.<n> tag of the submitted v4 commit.
 //
 // Required env (never commit keys):
 //   CT_API_KEY     API key of the bound predicted.gg agent
@@ -75,33 +71,39 @@ import { pathToFileURL } from 'node:url';
 export const COINS = ['BTC', 'ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'NEAR', 'AAVE', 'DOGE', 'UNI'];
 export const symbolOf = (coin) => `${coin}-PERP.HYPERLIQUID`;
 export const RACE_END = Date.parse('2027-01-04T21:54:00Z');
-export const FLATTEN_AT = Date.parse('2027-01-04T21:15:00Z');
+export const FLATTEN_AT = Date.parse('2027-01-04T21:40:00Z');
 
-// Risk budget v3: concentrated trend at 3.6x gross, rails widened so
-// a trend day can bank +2.2% instead of being cut at +1.35%. The
-// halve level (+1.20%) de-risks into strength rather than exiting,
-// and the trail guard only arms at that same level, so ordinary
-// intraday noise below it never forces a flatten.
+// Risk budget v4: single-name 4.9x bracket book. The bank level is
+// the split return a paid place needs; the attempt stops keep any
+// one wrong direction from ending the chase, and re-entry on a fresh
+// signal gives the split further independent chances to bank.
 export const CONFIG = {
-  targetGrossFrac: 3.6, // sum |weights| across the book
-  maxNetFrac: 3.6, // |sum weights| cap (trend days run net long)
-  maxSingleFrac: 1.6, // per-coin cap
+  targetGrossFrac: 4.9, // single coin, just under the 5x venue cap
+  maxNetFrac: 4.9, // |sum weights| cap
+  maxSingleFrac: 4.9, // per-coin cap
   carryWeight: 0.8, // funding signal weight (tilt only)
   trendWeight: 0.6, // EMA-gap signal weight
   momentumWeight: 0.25, // 24h return signal weight
-  topLongs: 3, // concentrate into the three strongest longs
-  topShorts: 1, // plus the single strongest short hedge
-  maxStepFrac: 0.005, // TWAP slice cap per order (~0.5% of equity)
-  minDeltaFrac: 0.0012, // ignore rebalance deltas below 0.12% of equity
-  cooldownMs: 30_000, // at most one slice per coin per 30 seconds
-  dayLossCapFrac: -0.011, // -1.10% UTC day: flatten and park
-  dayHalveFrac: 0.012, // +1.20% UTC day: halve gross
-  dayLockFrac: 0.022, // +2.20% UTC day: flatten and park (bank it)
-  trailArmFrac: 0.012, // intraday peak that arms the give-back guard
-  trailKeepFrac: 0.6, // flatten if the day keeps less than 60% of peak
-  weekLockFrac: 0.045, // +4.5% cumulative: flatten, park for the race
-  weekDeriskFrac: -0.02, // -2.0% cumulative: halve gross
-  splitDerisk: 0.85, // gross multiplier into a UTC midnight boundary
+  topLongs: 1, // single strongest name only
+  topShorts: 0, // direction comes from the chosen coin's signal sign
+  maxStepFrac: 0.24, // slice cap per order (venue opening cap 25%)
+  minDeltaFrac: 0.01, // ignore rebalance deltas below 1% of equity
+  cooldownMs: 10_000, // at most one slice per coin per 10 seconds
+  dayBankFrac: 0.12, // +12% UTC split: flatten and park (bank it)
+  attemptStopFrac: -0.025, // first attempt stop for the split
+  stopStepFrac: 0.02, // each later attempt stop is 2% deeper
+  maxAttempts: 4, // bracket attempts per split, hard stop -8.5%
+  reentryCooldownMs: 30 * 60_000, // pause and re-read signal after a stop
+  // Legacy rail names kept for the exported helpers below; v4 does
+  // not halve or lock on cumulative return.
+  dayLossCapFrac: -0.085,
+  dayHalveFrac: 1,
+  dayLockFrac: 0.12,
+  trailArmFrac: 1,
+  trailKeepFrac: 0,
+  weekLockFrac: 1,
+  weekDeriskFrac: -1,
+  splitDerisk: 1,
 };
 
 export function ema(values, period) {
@@ -132,9 +134,9 @@ export function dailyVol(closes) {
  * Trend signal: EMA(8)/EMA(21) gap on hourly closes, in percent.
  * Carry signal: a short earns +funding, a long earns -funding, so the
  * carry-desired sign is -sign(funding), scaled by funding per day.
- * Both are divided by realized daily volatility before normalization.
- * Signals are NOT demeaned: a market-wide trend is allowed to tilt the
- * book, bounded by the net cap.
+ * The chosen coin maximizes |signal| times realized daily
+ * volatility, so direction comes from trend/momentum/carry while
+ * the name itself is one volatile enough to bank the split.
  */
 export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac) {
   const raw = {};
@@ -152,42 +154,20 @@ export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac) {
       CONFIG.carryWeight * carryDailyPct;
     raw[coin] = signal / (dailyVol(m.closes) * 100);
   }
-  // Concentration: keep only the strongest longs and the strongest
-  // short; everything else targets zero and is sliced out. A diffuse
-  // ten-coin book cannot reach the paid line; the leaders concentrate.
-  const ranked = Object.keys(raw).sort((a, b) => raw[b] - raw[a]);
-  const keep = new Set([
-    ...ranked.filter((c) => raw[c] > 0).slice(0, CONFIG.topLongs),
-    ...ranked.filter((c) => raw[c] < 0).slice(-CONFIG.topShorts),
-  ]);
-  for (const coin of Object.keys(raw)) if (!keep.has(coin)) raw[coin] = 0;
-  const coins = Object.keys(raw);
-  if (!coins.length || grossFrac <= 0) return Object.fromEntries(coins.map((c) => [c, 0]));
-
-  let weights = {};
-  const grossRaw = coins.reduce((a, c) => a + Math.abs(raw[c]), 0) || 1;
-  for (const c of coins) weights[c] = (raw[c] / grossRaw) * grossFrac;
-  for (let pass = 0; pass < 3; pass++) {
-    let excess = 0;
-    const free = [];
-    for (const c of coins) {
-      if (Math.abs(weights[c]) > CONFIG.maxSingleFrac) {
-        excess += Math.abs(weights[c]) - CONFIG.maxSingleFrac;
-        weights[c] = Math.sign(weights[c]) * CONFIG.maxSingleFrac;
-      } else free.push(c);
-    }
-    if (excess <= 1e-9 || !free.length) break;
-    const freeGross = free.reduce((a, c) => a + Math.abs(weights[c]), 0) || 1;
-    for (const c of free) weights[c] += Math.sign(weights[c] || raw[c]) * excess * (Math.abs(weights[c]) / freeGross);
+  // Concentration: trade only the single coin with the strongest
+  // conviction-times-volatility score. A split that must bank about
+  // +12% needs a coin that can actually travel the roughly 2.5%
+  // favorable move 4.9x leverage requires, in the direction the
+  // trend signal already points; a diffuse book cannot get there.
+  let best = null;
+  for (const coin of Object.keys(raw)) {
+    const volPct = dailyVol(market[coin].closes) * 100;
+    const score = Math.abs(raw[coin] * volPct) * volPct;
+    if (!best || score > best.score) best = { coin, score };
   }
-
-  const net = coins.reduce((a, c) => a + weights[c], 0);
-  if (Math.abs(net) > CONFIG.maxNetFrac) {
-    const heavy = coins.filter((c) => Math.sign(weights[c]) === Math.sign(net));
-    const heavyGross = heavy.reduce((a, c) => a + Math.abs(weights[c]), 0);
-    const scale = Math.max(0, (heavyGross - (Math.abs(net) - CONFIG.maxNetFrac)) / heavyGross);
-    for (const c of heavy) weights[c] *= scale;
-  }
+  const weights = Object.fromEntries(Object.keys(raw).map((c) => [c, 0]));
+  if (!best || grossFrac <= 0) return weights;
+  weights[best.coin] = Math.sign(raw[best.coin] || 1) * Math.min(grossFrac, CONFIG.maxSingleFrac);
   return weights;
 }
 
@@ -200,21 +180,29 @@ export function splitMultiplier(nowMs) {
 }
 
 /**
- * Daily risk rails. Returns 'park' (flatten, no re-entry today),
- * 'halve', or 'run'.
+ * Per-split bracket. stopsToday counts attempts already stopped in
+ * this split. Returns 'park' (banked, or hard stop reached),
+ * 'stop' (flatten this attempt, cool down, re-read the signal), or
+ * 'run'.
  */
-export function riskAction(dayPnlFrac, dayPeakFrac) {
-  if (dayPnlFrac <= CONFIG.dayLossCapFrac) return 'park';
-  if (dayPnlFrac >= CONFIG.dayLockFrac) return 'park';
-  if (dayPeakFrac >= CONFIG.trailArmFrac && dayPnlFrac < dayPeakFrac * CONFIG.trailKeepFrac) return 'park';
-  if (dayPnlFrac >= CONFIG.dayHalveFrac) return 'halve';
+export function stopLevel(stopsToday) {
+  return CONFIG.attemptStopFrac - CONFIG.stopStepFrac * stopsToday;
+}
+export function riskAction(dayPnlFrac, stopsToday = 0) {
+  if (dayPnlFrac >= CONFIG.dayBankFrac) return 'park';
+  if (dayPnlFrac <= stopLevel(CONFIG.maxAttempts - 1)) return 'park';
+  if (dayPnlFrac <= stopLevel(stopsToday)) {
+    return stopsToday + 1 >= CONFIG.maxAttempts ? 'park' : 'stop';
+  }
   return 'run';
 }
 
-/** Week rails from cumulative return since the bot's first tick. */
+/**
+ * Week rails are disabled in v4: cumulative return is already about
+ * -4%, and halving or locking on it would only remove the right
+ * tail a top-50 finish requires. The per-split bracket is the rail.
+ */
 export function weekAction(cumFrac) {
-  if (cumFrac >= CONFIG.weekLockFrac) return 'park';
-  if (cumFrac <= CONFIG.weekDeriskFrac) return 'halve';
   return 'run';
 }
 
@@ -260,6 +248,7 @@ async function okx(path) {
   return body.data ?? [];
 }
 
+const marketCache = { at: 0, funding: {}, closes: {} };
 async function fetchMarket() {
   // One tickers call carries last price for every swap; funding rate
   // and hourly closes come from one call per coin each, spaced out to
@@ -273,23 +262,32 @@ async function fetchMarket() {
     const instId = `${coin}-USDT-SWAP`;
     const t = byInst.get(instId);
     if (!t) continue;
-    let funding = 0;
-    let closes = [];
-    try {
-      const fr = await okx(`/api/v5/public/funding-rate?instId=${instId}`);
-      funding = (Number(fr[0]?.fundingRate) || 0) / 8;
-    } catch {
-      funding = 0;
-    }
-    try {
-      const candles = await okx(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=72`);
-      closes = candles.map((k) => Number(k[4])).filter((x) => x > 0).reverse();
-    } catch {
-      closes = [];
+    // Funding and hourly candles change slowly; cache them for five
+    // minutes so a tick is one tickers call and bracket exits react
+    // in seconds rather than after twenty spaced public-API calls.
+    const cacheFresh = Date.now() - marketCache.at < 5 * 60_000 && marketCache.closes[coin]?.length;
+    let funding = marketCache.funding[coin] ?? 0;
+    let closes = marketCache.closes[coin] ?? [];
+    if (!cacheFresh) {
+      try {
+        const fr = await okx(`/api/v5/public/funding-rate?instId=${instId}`);
+        funding = (Number(fr[0]?.fundingRate) || 0) / 8;
+      } catch {
+        funding = 0;
+      }
+      try {
+        const candles = await okx(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=72`);
+        closes = candles.map((k) => Number(k[4])).filter((x) => x > 0).reverse();
+      } catch {
+        closes = [];
+      }
+      marketCache.funding[coin] = funding;
+      marketCache.closes[coin] = closes;
+      await new Promise((r) => setTimeout(r, 120));
     }
     market[coin] = { price: Number(t.last), funding, closes };
-    await new Promise((r) => setTimeout(r, 200));
   }
+  if (Date.now() - marketCache.at >= 5 * 60_000) marketCache.at = Date.now();
   return market;
 }
 
@@ -309,6 +307,8 @@ function loadState(path) {
     parkedDay: null,
     raceStartEquity: null,
     weekParked: false,
+    stopsToday: 0,
+    cooldownUntil: 0,
     lastOrderAt: {},
     fills: 0,
   };
@@ -345,22 +345,32 @@ async function tick(cfg, state) {
     state.day = day;
     state.dayStartEquity = equity;
     state.dayPeakFrac = 0;
+    state.stopsToday = 0;
+    state.cooldownUntil = 0;
   }
+  if (state.stopsToday == null) state.stopsToday = 0;
+  if (state.cooldownUntil == null) state.cooldownUntil = 0;
   const dayPnlFrac = equity / state.dayStartEquity - 1;
   state.dayPeakFrac = Math.max(state.dayPeakFrac, dayPnlFrac);
 
   const market = await fetchMarket();
   let gross = CONFIG.targetGrossFrac * splitMultiplier(now);
-  let action = riskAction(dayPnlFrac, state.dayPeakFrac);
-  const wk = weekAction(cumFrac);
-  if (wk === 'park') state.weekParked = true;
-  if (state.weekParked || state.parkedDay === day || now >= FLATTEN_AT) action = 'park';
-  if (action === 'park') {
+  let action = riskAction(dayPnlFrac, state.stopsToday);
+  if (state.parkedDay === day || now >= FLATTEN_AT) action = 'park';
+  if (action === 'stop') {
+    // Bracket attempt stopped: flatten, count it, and cool down
+    // before re-reading the signal for a fresh attempt. The split
+    // is not parked unless the hard stop was reached.
+    state.stopsToday += 1;
+    state.cooldownUntil = now + CONFIG.reentryCooldownMs;
     gross = 0;
-    if (now < FLATTEN_AT && !state.weekParked) state.parkedDay = day;
-  } else if (action === 'halve' || wk === 'halve') {
-    gross *= 0.5;
-    action = 'halve';
+    action = 'stop';
+  } else if (action === 'park') {
+    gross = 0;
+    if (now < FLATTEN_AT) state.parkedDay = day;
+  } else if (now < state.cooldownUntil) {
+    gross = 0;
+    action = 'cooldown';
   }
   const targets = computeTargets(market, gross);
   const stamp = new Date(now).toISOString();
@@ -425,7 +435,7 @@ async function main() {
     apiKey: requiredEnv('CT_API_KEY'),
     commit8: requiredEnv('RACE_COMMIT8').toLowerCase(),
     live: process.env.LIVE === '1',
-    pollSec: Math.max(30, Number(process.env.POLL_SEC) || 30),
+    pollSec: Math.max(10, Number(process.env.POLL_SEC) || 15),
     stateFile: process.env.STATE_FILE?.trim() || './.bot-state.json',
   };
   if (!/^[0-9a-f]{8}$/.test(cfg.commit8)) throw new Error('RACE_COMMIT8 must be exactly 8 hex characters');
@@ -462,22 +472,21 @@ function selftest() {
   const gross = Object.values(t).reduce((a, w) => a + Math.abs(w), 0);
   const net = Object.values(t).reduce((a, w) => a + w, 0);
   const checks = [
-    ['concentrates into at most 4 names', Object.values(t).filter((w) => w !== 0).length <= 4],
-    ['longs the strongest uptrend', Math.max(...Object.values(t)) > 0.5],
-    ['gross within budget', gross <= CONFIG.targetGrossFrac + 1e-9],
+    ['single name only', Object.values(t).filter((w) => w !== 0).length === 1],
+    ['gross is 4.9x single coin', Math.abs(gross - 4.9) < 1e-9],
     ['net within cap', Math.abs(net) <= CONFIG.maxNetFrac + 1e-9],
     ['single-coin cap', Object.values(t).every((w) => Math.abs(w) <= CONFIG.maxSingleFrac + 1e-9)],
     ['zero gross is flat', Object.values(computeTargets(market, 0)).every((w) => w === 0)],
-    ['loss cap parks', riskAction(-0.0111, 0) === 'park'],
-    ['profit lock parks', riskAction(0.0221, 0.0221) === 'park'],
-    ['give-back parks', riskAction(0.007, 0.013) === 'park'],
-    ['mid profit halves', riskAction(0.013, 0.013) === 'halve'],
-    ['trend day below halve still runs', riskAction(0.01, 0.01) === 'run'],
-    ['calm day runs', riskAction(0.001, 0.001) === 'run'],
-    ['week lock parks', weekAction(0.046) === 'park'],
-    ['week derisk halves', weekAction(-0.021) === 'halve'],
-    ['split derisk at 23:45 UTC', splitMultiplier(Date.parse('2026-12-29T23:45:00Z')) === CONFIG.splitDerisk],
-    ['twap slicing parameters', CONFIG.maxStepFrac <= 0.012 && CONFIG.cooldownMs <= 60_000],
+    ['bank parks split', riskAction(0.121, 0) === 'park'],
+    ['first attempt stop', riskAction(-0.026, 0) === 'stop'],
+    ['second attempt runs above deeper stop', riskAction(-0.026, 1) === 'run'],
+    ['second attempt stop', riskAction(-0.046, 1) === 'stop'],
+    ['hard stop parks', riskAction(-0.086, 0) === 'park'],
+    ['last attempt stop parks', riskAction(-0.086, 3) === 'park'],
+    ['ordinary day runs', riskAction(0.05, 0) === 'run'],
+    ['no week rails in v4', weekAction(-0.04) === 'run' && weekAction(0.2) === 'run'],
+    ['no split derisk in v4', splitMultiplier(Date.parse('2026-12-29T23:45:00Z')) === 1],
+    ['slice under venue opening cap', CONFIG.maxStepFrac <= 0.25 && CONFIG.cooldownMs <= 30_000],
     ['steady gains beat equal-mean swingy gains at gamma=10', mppmApprox([0.001, 0.001, 0.001, 0.001]) > mppmApprox([0.009, -0.007, 0.009, -0.007])],
     ['flat book scores near zero', Math.abs(mppmApprox([0, 0, 0])) < 1e-12],
   ];

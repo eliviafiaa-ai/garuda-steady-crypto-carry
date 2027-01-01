@@ -25,23 +25,23 @@ const net = Object.values(t).reduce((a, w) => a + w, 0);
 const nonce = computeBindNonce('predicted-crypto-week-02', 'account-id', 'agt_example');
 
 const checks = [
-  ['concentrates into at most 4 names', Object.values(t).filter((w) => w !== 0).length <= 4],
-  ['longs the strongest uptrend', Math.max(...Object.values(t)) > 0.5],
-  ['gross within budget', gross <= CONFIG.targetGrossFrac + 1e-9],
+  ['single name only', Object.values(t).filter((w) => w !== 0).length === 1],
+  ['gross is 4.9x', Math.abs(gross - 4.9) < 1e-9],
   ['net within cap', Math.abs(net) <= CONFIG.maxNetFrac + 1e-9],
   ['single-coin cap', Object.values(t).every((w) => Math.abs(w) <= CONFIG.maxSingleFrac + 1e-9)],
-  ['loss cap parks', riskAction(-0.0111, 0) === 'park'],
-  ['profit lock parks', riskAction(0.0221, 0.0221) === 'park'],
-  ['trend day below halve still runs', riskAction(0.01, 0.01) === 'run'],
-  ['week lock parks', weekAction(0.046) === 'park'],
-  ['week derisk halves', weekAction(-0.021) === 'halve'],
-  ['split derisk near midnight', splitMultiplier(Date.parse('2026-12-29T23:50:00Z')) === CONFIG.splitDerisk],
+  ['bank parks split', riskAction(0.121, 0) === 'park'],
+  ['first attempt stop', riskAction(-0.026, 0) === 'stop'],
+  ['re-entry runs above deeper stop', riskAction(-0.026, 1) === 'run'],
+  ['hard stop parks', riskAction(-0.086, 0) === 'park'],
+  ['ordinary day runs', riskAction(0.05, 0) === 'run'],
+  ['no week rails in v4', weekAction(-0.04) === 'run' && weekAction(0.2) === 'run'],
+  ['no split derisk in v4', splitMultiplier(Date.parse('2026-12-29T23:50:00Z')) === 1],
   ['steady beats equal-mean swingy at gamma=10', mppmApprox([0.001, 0.001, 0.001, 0.001]) > mppmApprox([0.009, -0.007, 0.009, -0.007])],
   ['bind nonce shape', /^mf1:[a-z2-7]{40}$/.test(nonce)],
   ['bind nonce deterministic', nonce === computeBindNonce('predicted-crypto-week-02', 'account-id', 'agt_example')],
-  ['twap slicing parameters', CONFIG.maxStepFrac <= 0.006 && CONFIG.cooldownMs <= 30_000],
-  ['v3 gross and single caps', CONFIG.targetGrossFrac === 3.6 && CONFIG.maxSingleFrac === 1.6],
-  ['v3 rails widened', CONFIG.dayLockFrac === 0.022 && CONFIG.dayLossCapFrac === -0.011 && CONFIG.weekLockFrac === 0.045],
+  ['slice under venue opening cap', CONFIG.maxStepFrac <= 0.25 && CONFIG.cooldownMs <= 30_000],
+  ['v4 gross and single caps', CONFIG.targetGrossFrac === 4.9 && CONFIG.maxSingleFrac === 4.9],
+  ['v4 bracket rails', CONFIG.dayBankFrac === 0.12 && CONFIG.attemptStopFrac === -0.025 && CONFIG.maxAttempts === 4],
 ];
 let failed = 0;
 for (const [name, ok] of checks) {

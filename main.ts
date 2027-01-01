@@ -4,11 +4,11 @@
 // thing: validate the bind file's shape and copy PREDICTED.json from the
 // repository root (/bot) to /output/PREDICTED.json, byte for byte. The
 // live trading bot in node/bot.mjs runs on the entrant's own machine
-// against https://api.predicted.gg throughout the race window. The v3
-// strategy is a concentrated trend book (top-3 longs, one short hedge,
-// about 3.6x gross) executed in small TWAP slices with widened daily
-// bank/loss rails (lock +2.20%, loss park -1.10%), sized to chase
-// the top-50 MPPM cutoff without cutting trend days short. This
+// against https://api.predicted.gg throughout the race window. The v4
+// strategy is a single-name 4.9x bracket book: bank a split at +12%,
+// stop an attempt at -2.5% stepping to a -8.5% hard stop over at most
+// four signal re-entries per split, sized for the return the live
+// top-50 MPPM cutoff requires over the remaining splits. This
 // entrypoint itself never trades: it only validates and copies the
 // bind file, so the sandbox run stays deterministic and offline.
 

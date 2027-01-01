@@ -1,6 +1,6 @@
-# Strategy — Garuda Steady Crypto Carry (v3)
+# Strategy — Garuda Steady Crypto Carry (v4)
 
-This note explains, in plain terms, what the v3 bot is trying to do,
+This note explains, in plain terms, what the v4 bot is trying to do,
 why it takes more risk than the earlier versions, and where its
 guardrails sit. Nothing here changes the live configuration; it is
 the reasoning behind the numbers already in `node/bot.mjs`.
@@ -172,3 +172,46 @@ leaders keep banking gains or blow up late in the week. In short,
 v3 trades a higher chance of a deeper red split for a credible
 chance of finishing inside the top 50, which is the trade the
 entrant explicitly asked for.
+
+
+## Version 4: the bracket book (1 January)
+
+By 1 January, five of the eight splits were recorded, cumulative
+return was about -3.95%, and the live top-50 cutoff stood near MPPM
+8.9 (about +18% cumulative for the fiftieth entry). The scoring
+formula then dictates the remaining splits almost exactly: with the
+first four splits fixed, banking +12% on each of the last four
+split readings (the rest of 1 January plus 2, 3 and 4 January)
+scores about MPPM 13.5, three +12% banks with a flat 1 January
+score about 9.2, and three banks of about +8.7% are needed just to
+reach MPPM 6.5 if the cutoff dilutes as leaders sit in cash. Any
+configuration whose rails cap a split at +2.20% — or halve gross
+because cumulative return is below -2.0% — cannot reach those
+numbers on any market path. That, not signal quality, was the
+binding constraint, so v4 removes the week rails and replaces the
+daily rails with a bracket sized to the requirement.
+
+The bracket trades a single perpetual at 4.9x equity, the name with
+the strongest conviction-times-volatility score, in the direction
+of its trend signal. A split is banked and parked at +12%. An
+attempt that reaches -2.5% for the split is flattened; after a
+30-minute pause the signal is re-read and the bot may re-enter, in
+a possibly different coin or direction, up to four attempts per
+split, with stop levels stepping through -4.5% and -6.5% to a hard
+-8.5% park. Re-entry matters because one stopped attempt should
+not waste a whole split when the score needs several banked days:
+each attempt is a fresh directional position with its own stop,
+held at full market risk and paying the venue fee, not a churn
+loop. Orders are sliced at 24% of equity under the venue's 25%
+opening-order cap, so exposure builds in minutes; funding and
+hourly candles are cached for five minutes so bracket exits react
+in seconds. A liquidation would need an adverse coin move far
+beyond the -8.5% equity hard stop at 4.9x, and the tagged-order
+share stays at 100% because every v4 order carries the submitted
+commit's tag.
+
+This is deliberately a high-variance configuration. It is justified
+only by the scoreboard: from -3.95% with the cutoff near MPPM 8.9,
+a calm book has essentially no path to a paid place, while the
+bracket book has a small but real one, and the downside is bounded
+by the hard stop on each split.
