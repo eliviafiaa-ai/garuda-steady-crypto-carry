@@ -139,7 +139,7 @@ export function dailyVol(closes) {
  * volatility, so direction comes from trend/momentum/carry while
  * the name itself is one volatile enough to bank the split.
  */
-export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac) {
+export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac, forced = null) {
   const raw = {};
   for (const coin of COINS) {
     const m = market[coin];
@@ -168,8 +168,21 @@ export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac) {
   }
   const weights = Object.fromEntries(Object.keys(raw).map((c) => [c, 0]));
   if (!best || grossFrac <= 0) return weights;
+  // Hysteresis: an attempt keeps its coin and direction until the
+  // bracket stops or banks it. Re-ranking every tick would flip
+  // between near-tied names mid-ramp and pay fees to churn.
+  if (forced?.coin && raw[forced.coin] != null) {
+    weights[forced.coin] = (forced.sign || 1) * Math.min(grossFrac, CONFIG.maxSingleFrac);
+    return weights;
+  }
   weights[best.coin] = Math.sign(raw[best.coin] || 1) * Math.min(grossFrac, CONFIG.maxSingleFrac);
   return weights;
+}
+
+/** Gross multiplier from the UTC clock near a split boundary. */
+export function chosenCoin(targets) {
+  for (const [coin, w] of Object.entries(targets)) if (w !== 0) return { coin, sign: Math.sign(w) };
+  return null;
 }
 
 /** Gross multiplier from the UTC clock near a split boundary. */
@@ -310,6 +323,8 @@ function loadState(path) {
     weekParked: false,
     stopsToday: 0,
     cooldownUntil: 0,
+    attemptCoin: null,
+    attemptSign: 0,
     lastOrderAt: {},
     fills: 0,
   };
@@ -348,6 +363,8 @@ async function tick(cfg, state) {
     state.dayPeakFrac = 0;
     state.stopsToday = 0;
     state.cooldownUntil = 0;
+    state.attemptCoin = null;
+    state.attemptSign = 0;
   }
   if (state.stopsToday == null) state.stopsToday = 0;
   if (state.cooldownUntil == null) state.cooldownUntil = 0;
@@ -364,6 +381,8 @@ async function tick(cfg, state) {
     // is not parked unless the hard stop was reached.
     state.stopsToday += 1;
     state.cooldownUntil = now + CONFIG.reentryCooldownMs;
+    state.attemptCoin = null;
+    state.attemptSign = 0;
     gross = 0;
     action = 'stop';
   } else if (action === 'park') {
@@ -373,7 +392,15 @@ async function tick(cfg, state) {
     gross = 0;
     action = 'cooldown';
   }
-  const targets = computeTargets(market, gross);
+  const forced = state.attemptCoin ? { coin: state.attemptCoin, sign: state.attemptSign } : null;
+  const targets = computeTargets(market, gross, forced);
+  if (gross > 0 && !state.attemptCoin) {
+    const chosen = chosenCoin(targets);
+    if (chosen) {
+      state.attemptCoin = chosen.coin;
+      state.attemptSign = chosen.sign;
+    }
+  }
   const stamp = new Date(now).toISOString();
   console.log(
     `[${stamp}] equity=${equity.toFixed(2)} dayPnl=${(dayPnlFrac * 100).toFixed(3)}% cum=${(cumFrac * 100).toFixed(3)}% ` +
