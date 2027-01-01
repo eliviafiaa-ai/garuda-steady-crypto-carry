@@ -163,7 +163,12 @@ export function computeTargets(market, grossFrac = CONFIG.targetGrossFrac, force
   let best = null;
   for (const coin of Object.keys(raw)) {
     const volPct = dailyVol(market[coin].closes) * 100;
-    const score = Math.abs(raw[coin] * volPct) * volPct;
+    // Liquidity factor: the venue caps one symbol's order volume
+    // per minute, so an illiquid name cannot build or exit a 4.9x
+    // position inside the bracket. Scale conviction by the square
+    // root of 24h traded value, saturating near $500M a day.
+    const liq = Math.sqrt(Math.min(1, (market[coin].volUsd24h ?? 0) / 5e8)) || 0.2;
+    const score = Math.abs(raw[coin] * volPct) * volPct * liq;
     if (!best || score > best.score) best = { coin, score };
   }
   const weights = Object.fromEntries(Object.keys(raw).map((c) => [c, 0]));
@@ -299,7 +304,7 @@ async function fetchMarket() {
       marketCache.closes[coin] = closes;
       await new Promise((r) => setTimeout(r, 120));
     }
-    market[coin] = { price: Number(t.last), funding, closes };
+    market[coin] = { price: Number(t.last), funding, closes, volUsd24h: Number(t.volCcy24h) * Number(t.last) };
   }
   if (Date.now() - marketCache.at >= 5 * 60_000) marketCache.at = Date.now();
   return market;
