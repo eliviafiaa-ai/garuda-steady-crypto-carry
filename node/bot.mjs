@@ -390,12 +390,14 @@ async function tick(cfg, state) {
     const targetNotional = (targets[coin] ?? 0) * equity;
     let delta = targetNotional - currentNotional;
     const flattening = gross === 0 && Math.abs(currentNotional) > 1;
-    if (!flattening) {
-      if (Math.abs(delta) < equity * CONFIG.minDeltaFrac) continue;
-      if (now - (state.lastOrderAt[coin] ?? 0) < CONFIG.cooldownMs) continue;
-      const maxStep = equity * CONFIG.maxStepFrac;
-      delta = Math.max(-maxStep, Math.min(maxStep, delta));
-    }
+    if (!flattening && Math.abs(delta) < equity * CONFIG.minDeltaFrac) continue;
+    if (now - (state.lastOrderAt[coin] ?? 0) < CONFIG.cooldownMs) continue;
+    // Cap exits at the same slice size: the venue limits one
+    // symbol's order volume per minute, so a single full-position
+    // flatten order at 4.9x can be refused repeatedly while the
+    // bracket level runs away. Sliced exits keep filling.
+    const maxStep = equity * CONFIG.maxStepFrac;
+    delta = Math.max(-maxStep, Math.min(maxStep, delta));
     state.seq += 1;
     const clientOrderId = `mf1.${cfg.commit8}.${state.seq}`;
     let order;
@@ -403,7 +405,7 @@ async function tick(cfg, state) {
       order = { client_order_id: clientOrderId, symbol, asset_class: 'crypto', side: 'buy', type: 'market', notional: delta.toFixed(2), time_in_force: 'gtc' };
     } else {
       let sellQty;
-      if (flattening && pos.qty > 0) sellQty = pos.qtyText;
+      if (flattening && pos.qty > 0 && Math.abs(delta) >= Math.abs(currentNotional) - 1) sellQty = pos.qtyText;
       else {
         const q = floorToIncrement(Math.abs(delta) / price, qtyIncrement.get(symbol) ?? 0);
         if (!(q > 0)) continue;
